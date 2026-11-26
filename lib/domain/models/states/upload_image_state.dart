@@ -59,6 +59,8 @@ class UploadImageError extends UploadImageState {
         return 'The document type does not match the expected type. Upload another one.';
       case ERROR_CODE_COUNTRY_NOT_ACCEPTED:
         return 'Documents from this country are not accepted.';
+      case ERROR_CODE_WRONG_DOCUMENT_SIDE:
+        return 'This is the wrong side of the document. Take a photo of the other side.';
       default:
         return message.isNotEmpty
             ? message
@@ -101,3 +103,6 @@ const int ERROR_CODE_MIRRORED_DOC = 1019;
 // POI: document type mismatch
 const int ERROR_CODE_DOCUMENT_TYPE_MISMATCH = 3100;
 const int ERROR_CODE_COUNTRY_NOT_ACCEPTED = 3101;
+
+// POI batch: the detected side does not match the expected one (HTTP 409)
+const int ERROR_CODE_WRONG_DOCUMENT_SIDE = -409;

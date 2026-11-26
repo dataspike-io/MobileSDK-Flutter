@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/data/use_cases/uploading_image_use_case.dart';
@@ -15,6 +17,10 @@ import 'dart:convert';
 import 'package:dataspikemobilesdk/view/ui/error/error_image_bottom_sheet.dart';
 import 'package:dataspikemobilesdk/data/models/errors/common_errors.dart';
 import 'package:dataspikemobilesdk/domain/models/document_side.dart';
+import 'package:dataspikemobilesdk/data/models/request/poi_batch_request_body.dart';
+import 'package:dataspikemobilesdk/document_detector/document_pipeline_isolate.dart';
+import 'package:dataspikemobilesdk/document_detector/poi_capture_session.dart';
+import 'package:dataspikemobilesdk/document_detector/veracity_result.dart';
 
 class CameraDocumentViewModel extends ChangeNotifier {
   DocumentSide side = DocumentSide.front;
@@ -30,6 +36,15 @@ class CameraDocumentViewModel extends ChangeNotifier {
   final bool _allowPoiManualUploads;
 
   bool _isFirstSideUploaded = false;
+
+  // Multi-frame POI (ML-402): identity documents are captured from the
+  // camera stream. The on-device pipeline checks every frame, the best ones
+  // go to the backend in one batch with the model predictions.
+  static const PoiCaptureConfig _poiCaptureConfig = PoiCaptureConfig();
+  DocumentPipelineIsolate? _poiPipeline;
+  Future<void>? _poiPipelineInit;
+  bool _isCapturing = false;
+  bool _isDisposed = false;
 
   // Newer iPhones can't focus closer than ~15–20 cm, so on iOS zoom in on the
   // back camera to make the user hold the phone further from the document.
@@ -67,13 +82,34 @@ class CameraDocumentViewModel extends ChangeNotifier {
        _allowPoiManualUploads = allowPoiManualUploads,
        documentType = docType {
     init = _setup();
+    if (documentType == DocumentType.identity) {
+      _poiPipelineInit = _initPoiPipeline();
+    }
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _poiPipeline?.dispose();
+    _poiPipeline = null;
     ctrl?.dispose();
     ctrl = null;
     super.dispose();
+  }
+
+  // The models are loaded while the user frames the document. When they
+  // can't be loaded, the screen falls back to the single-photo upload.
+  Future<void> _initPoiPipeline() async {
+    try {
+      final pipeline = await DocumentPipelineIsolate.create();
+      if (_isDisposed) {
+        pipeline.dispose();
+      } else {
+        _poiPipeline = pipeline;
+      }
+    } catch (e) {
+      debugPrint('Document pipeline init error: $e');
+    }
   }
 
   bool get isUploadButtonVisible {
@@ -160,6 +196,25 @@ class CameraDocumentViewModel extends ChangeNotifier {
 
   Future<void> shootAndCrop(GlobalKey previewKey, Size screenSize) async {
     if (!(ctrl?.value.isInitialized ?? false)) return;
+    if (_isCapturing) return;
+
+    if (_poiPipelineInit != null) {
+      _isCapturing = true;
+      showLoader?.call();
+      notifyListeners();
+      try {
+        await _poiPipelineInit;
+        final pipeline = _poiPipeline;
+        if (pipeline != null) {
+          await _captureAndUploadPoiBatch(pipeline);
+          return;
+        }
+      } finally {
+        _isCapturing = false;
+      }
+      // no pipeline: single photo, as before
+      hideLoader?.call();
+    }
 
     showLoader?.call();
     notifyListeners();
@@ -226,6 +281,141 @@ class CameraDocumentViewModel extends ChangeNotifier {
         false,
       );
     }
+  }
+
+  /// Evaluates frames of the camera stream until enough of them pass the
+  /// on-device checks, or a limit of the session is hit.
+  Future<PoiCaptureOutcome> _runPoiCaptureSession(
+    DocumentPipelineIsolate pipeline,
+  ) async {
+    final camera = ctrl!;
+    final sensorOrientation = camera.description.sensorOrientation;
+    final session = PoiCaptureSession(config: _poiCaptureConfig);
+    final watch = Stopwatch()..start();
+    final done = Completer<void>();
+    bool busy = false;
+
+    void finish() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final timeout = Timer(
+      Duration(milliseconds: _poiCaptureConfig.maxCaptureTimeMs),
+      () {
+        session.expire();
+        if (!busy) finish();
+      },
+    );
+
+    await camera.startImageStream((image) {
+      // one frame at a time: frames that arrive meanwhile are skipped
+      if (busy || done.isCompleted) return;
+      if (session.isComplete) {
+        finish();
+        return;
+      }
+      busy = true;
+      final timestampMs = watch.elapsedMilliseconds;
+      pipeline
+          .evaluate(
+            DocumentCameraFrame.fromCameraImage(
+              image,
+              sensorOrientation: sensorOrientation,
+            ),
+          )
+          .then((frame) => session.add(frame, timestampMs: timestampMs))
+          .catchError((Object e) {
+            debugPrint('Document pipeline error: $e');
+            session.add(
+              const PoiEvaluatedFrame(
+                status: VeracityStatus.unknown,
+                documentFrame: {},
+              ),
+              timestampMs: timestampMs,
+            );
+          })
+          .whenComplete(() {
+            busy = false;
+            if (session.isComplete) finish();
+          });
+    });
+
+    await done.future;
+    timeout.cancel();
+    try {
+      await camera.stopImageStream();
+    } catch (e) {
+      debugPrint('Camera stream stop error: $e');
+    }
+    return session.finish(totalCaptureTimeMs: watch.elapsedMilliseconds);
+  }
+
+  Future<void> _captureAndUploadPoiBatch(
+    DocumentPipelineIsolate pipeline,
+  ) async {
+    try {
+      final outcome = await _runPoiCaptureSession(pipeline);
+      if (!outcome.hasFrames) {
+        // no frame passed the on-device checks: explain why, nothing is sent
+        hideLoader?.call();
+        notifyListeners();
+        final error = _poiClientError(outcome.mainFailStatus);
+        showError?.call(error.title, error.message, error.withInstruction);
+        return;
+      }
+
+      final result = await _setUseCase.uploadPoiBatch(
+        request: PoiBatchRequest(
+          documentType: documentType.value,
+          side: _isFirstSideUploaded ? side.toRaw() : null,
+          frames: outcome.frames,
+          deviceMetadata: await PoiBatchDeviceMetadata.current(),
+          captureConfig: _poiCaptureConfig.toBatchConfig(),
+          captureStats: outcome.stats,
+          fallbackInfo: outcome.fallbackInfo,
+        ),
+      );
+
+      hideLoader?.call();
+      notifyListeners();
+
+      if (result is UploadImageSuccess) {
+        if (result.detectedTwoSideDocument && !_isFirstSideUploaded) {
+          side = result.isFront ? DocumentSide.back : DocumentSide.front;
+          _isFirstSideUploaded = true;
+          notifyListeners();
+        } else {
+          onProceed?.call();
+        }
+      } else if (result is UploadImageError) {
+        showError?.call(result.title, result.message, result.withInstruction);
+      }
+    } on NoInternetException {
+      hideLoader?.call();
+      notifyListeners();
+      showCommonError?.call(ErrorImageBottomSheetType.noInternet);
+    } catch (e) {
+      debugPrint('POI batch capture error: $e');
+      hideLoader?.call();
+      notifyListeners();
+      showError?.call(
+        'Processing error',
+        'Failed to process the image.',
+        false,
+      );
+    }
+  }
+
+  // On-device statuses reuse the texts of the matching backend errors.
+  UploadImageError _poiClientError(VeracityStatus? status) {
+    final code = switch (status) {
+      VeracityStatus.scanProvided => ERROR_CODE_DOCUMENT_IS_SCAN,
+      VeracityStatus.incorrectLayout => ERROR_CODE_INCORRECT_DOCUMENT_LAYOUT,
+      VeracityStatus.alignmentError => ERROR_CODE_DOCUMENT_NOT_FLAT,
+      VeracityStatus.poorQuality => ERROR_CODE_POOR_DOCUMENT_QUALITY,
+      _ => ERROR_CODE_DOCUMENT_NOT_RECOGNIZED,
+    };
+    return UploadImageError(code: code, message: '');
   }
 
   Future<void> pickButtonTap() async {
@@ -360,11 +550,7 @@ class CameraDocumentViewModel extends ChangeNotifier {
           onProceed?.call();
         }
       } else if (result is UploadImageError) {
-        showError?.call(
-          result.title,
-          result.message,
-          result.withInstruction,
-        );
+        showError?.call(result.title, result.message, result.withInstruction);
       }
     } on NoInternetException {
       hideLoader?.call();

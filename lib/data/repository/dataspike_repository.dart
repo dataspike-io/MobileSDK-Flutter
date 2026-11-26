@@ -21,6 +21,7 @@ import 'package:dataspikemobilesdk/data/models/response/proceed_with_verificatio
 import 'package:dataspikemobilesdk/domain/mappers/upload_manual_file_response_mapper.dart';
 import 'package:dataspikemobilesdk/data/models/errors/common_errors.dart';
 import 'package:dataspikemobilesdk/data/models/request/image_selfie_v2_request_body.dart';
+import 'package:dataspikemobilesdk/data/models/request/poi_batch_request_body.dart';
 import 'package:dataspikemobilesdk/domain/models/states/upload_image_state_v2.dart';
 
 abstract class IDataspikeRepository {
@@ -35,6 +36,7 @@ abstract class IDataspikeRepository {
   Future<UploadImageStateV2> uploadImageV2({
     required List<LivenessBatchFrame> frames,
   });
+  Future<UploadImageState> uploadPoiBatch({required PoiBatchRequest request});
   Future<UploadImageState> uploadDocument({
     required ImageDocumentRequestBody body,
   });
@@ -144,6 +146,25 @@ class DataspikeRepositoryImpl implements IDataspikeRepository {
       rethrow;
     } catch (e) {
       return uploadImageResponseMapper.mapV2(
+        response: null,
+        error: e is Exception ? e : Exception(e.toString()),
+      );
+    }
+  }
+
+  @override
+  Future<UploadImageState> uploadPoiBatch({
+    required PoiBatchRequest request,
+  }) async {
+    try {
+      final response = await apiService.uploadPoiBatch(shortId, request);
+      return uploadImageResponseMapper.map(response: response, error: null);
+    } on UploadImageErrorResponse catch (e) {
+      return uploadImageResponseMapper.map(response: null, error: e);
+    } on NoInternetException {
+      rethrow;
+    } catch (e) {
+      return uploadImageResponseMapper.map(
         response: null,
         error: e is Exception ? e : Exception(e.toString()),
       );
