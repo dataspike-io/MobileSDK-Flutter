@@ -22,6 +22,10 @@ abstract class DataspikeModule {
   bool get livenessOnly;
   bool get livenessDryRun;
   bool get showCapturedFrameScores;
+  bool get showDocumentMlScores;
+  bool get showDocumentFrameScores;
+  bool get documentOnly;
+  bool get documentDryRun;
 }
 
 class DataspikeModuleImpl implements DataspikeModule {
@@ -70,6 +74,18 @@ class DataspikeModuleImpl implements DataspikeModule {
 
   @override
   bool get showCapturedFrameScores => dependencies.showCapturedFrameScores;
+
+  @override
+  bool get showDocumentMlScores => dependencies.showDocumentMlScores;
+
+  @override
+  bool get showDocumentFrameScores => dependencies.showDocumentFrameScores;
+
+  @override
+  bool get documentOnly => dependencies.documentOnly;
+
+  @override
+  bool get documentDryRun => dependencies.documentDryRun;
 
   @override
   IDataspikeRepository get dataspikeRepository => _dataspikeRepository;

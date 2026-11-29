@@ -25,6 +25,10 @@ class _DependenciesInputScreenState extends State<DependenciesInputScreen> {
   bool _livenessOnly = false;
   bool _livenessDryRun = false;
   bool _showCapturedFrameScores = false;
+  bool _showDocumentMlScores = false;
+  bool _showDocumentFrameScores = false;
+  bool _documentOnly = false;
+  bool _documentDryRun = false;
 
   late final InputViewModel viewModel;
 
@@ -78,6 +82,10 @@ class _DependenciesInputScreenState extends State<DependenciesInputScreen> {
       livenessOnly: _livenessOnly,
       livenessDryRun: _livenessDryRun,
       showCapturedFrameScores: _showCapturedFrameScores,
+      showDocumentMlScores: _showDocumentMlScores,
+      showDocumentFrameScores: _showDocumentFrameScores,
+      documentOnly: _documentOnly,
+      documentDryRun: _documentDryRun,
     );
     widget.onSubmit(context, deps);
   }
@@ -119,57 +127,110 @@ class _DependenciesInputScreenState extends State<DependenciesInputScreen> {
               },
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Checkbox(
-                  value: _isDebug,
-                  onChanged: (v) {
-                    viewModel.onIsDebugChanged(v ?? false);
-                    setState(() => _isDebug = v ?? false);
-                  },
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _isDebug,
+                          onChanged: (v) {
+                            viewModel.onIsDebugChanged(v ?? false);
+                            setState(() => _isDebug = v ?? false);
+                          },
+                        ),
+                        const Text('Debug mode'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _showMlScores,
+                          onChanged: (v) =>
+                              setState(() => _showMlScores = v ?? false),
+                        ),
+                        const Text('Show ML scores'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _livenessOnly,
+                          onChanged: (v) =>
+                              setState(() => _livenessOnly = v ?? false),
+                        ),
+                        const Text('Liveness only'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _livenessDryRun,
+                          onChanged: (v) =>
+                              setState(() => _livenessDryRun = v ?? false),
+                        ),
+                        const Text('Liveness dry run (no upload)'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _showCapturedFrameScores,
+                          onChanged: (v) => setState(
+                            () => _showCapturedFrameScores = v ?? false,
+                          ),
+                        ),
+                        const Text('Show final scores (4 photos)'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _showDocumentMlScores,
+                          onChanged: (v) => setState(
+                            () => _showDocumentMlScores = v ?? false,
+                          ),
+                        ),
+                        const Text('Show ML scores (document)'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _showDocumentFrameScores,
+                          onChanged: (v) => setState(
+                            () => _showDocumentFrameScores = v ?? false,
+                          ),
+                        ),
+                        const Text('Show final scores (document frames)'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _documentOnly,
+                          onChanged: (v) =>
+                              setState(() => _documentOnly = v ?? false),
+                        ),
+                        const Text('Document only'),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _documentDryRun,
+                          onChanged: (v) =>
+                              setState(() => _documentDryRun = v ?? false),
+                        ),
+                        const Text('Document dry run (no upload)'),
+                      ],
+                    ),
+                  ],
                 ),
-                const Text('Debug mode'),
-              ],
+              ),
             ),
-            Row(
-              children: [
-                Checkbox(
-                  value: _showMlScores,
-                  onChanged: (v) => setState(() => _showMlScores = v ?? false),
-                ),
-                const Text('Show ML scores'),
-              ],
-            ),
-            Row(
-              children: [
-                Checkbox(
-                  value: _livenessOnly,
-                  onChanged: (v) => setState(() => _livenessOnly = v ?? false),
-                ),
-                const Text('Liveness only'),
-              ],
-            ),
-            Row(
-              children: [
-                Checkbox(
-                  value: _livenessDryRun,
-                  onChanged: (v) =>
-                      setState(() => _livenessDryRun = v ?? false),
-                ),
-                const Text('Liveness dry run (no upload)'),
-              ],
-            ),
-            Row(
-              children: [
-                Checkbox(
-                  value: _showCapturedFrameScores,
-                  onChanged: (v) =>
-                      setState(() => _showCapturedFrameScores = v ?? false),
-                ),
-                const Text('Show final scores (4 photos)'),
-              ],
-            ),
-            const Spacer(),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(

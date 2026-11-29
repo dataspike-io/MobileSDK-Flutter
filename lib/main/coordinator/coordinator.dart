@@ -94,8 +94,10 @@ class DataspikeCoordinator {
       MaterialPageRoute(
         builder: (_) => DataspikeScreen(
           onSuccess: (context) {
-            if (DataspikeInjector.component.livenessOnly) {
-              // Debug: straight to the selfie camera (see _requiredSteps).
+            if (DataspikeInjector.component.livenessOnly ||
+                DataspikeInjector.component.documentOnly) {
+              // Debug: straight to the selfie / document camera (see
+              // _requiredSteps).
               _bindFlowContext(context);
               scheduleVerificationExpiryWatch();
               proceedNext(context);
@@ -252,6 +254,15 @@ class DataspikeCoordinator {
         ..._cameraPermissionSteps(),
         DataspikeStep.selfieCamera,
         DataspikeStep.successSelfie,
+        DataspikeStep.verificationCompleted,
+      ];
+    }
+
+    if (DataspikeInjector.component.documentOnly) {
+      // Debug: only the identity document camera.
+      return [
+        ..._cameraPermissionSteps(),
+        DataspikeStep.documentCamera,
         DataspikeStep.verificationCompleted,
       ];
     }

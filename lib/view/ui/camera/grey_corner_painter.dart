@@ -3,15 +3,18 @@ import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
 
 class GreyCornersPainter extends CustomPainter {
   final Rect rect;
+  final Color color;
 
-  GreyCornersPainter({required this.rect});
+  GreyCornersPainter({
+    required this.rect,
+    this.color = AppColors.palePeriwinkle,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final cornerLen = 40.0;
     final radius = 20.0;
     final stroke = 5.0;
-    final color = AppColors.palePeriwinkle;
 
     final corners = [
       rect.topLeft,
@@ -83,5 +86,6 @@ class GreyCornersPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant GreyCornersPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.rect != rect;
 }
