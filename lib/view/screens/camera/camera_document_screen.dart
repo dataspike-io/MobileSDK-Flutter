@@ -478,12 +478,19 @@ class _LiveCropCameraState extends State<LiveCropCamera>
                           width: double.infinity,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: TextButton(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.royalPurple,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
                               onPressed: viewModel.pickButtonTap,
                               child: Text(
                                 'Upload document',
                                 style: TextStyle(
-                                  color: AppColors.black,
+                                  color: AppColors.white,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   fontFamily: 'Figtree',
