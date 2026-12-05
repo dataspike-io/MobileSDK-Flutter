@@ -143,6 +143,17 @@ class CameraAvatarViewModel extends ChangeNotifier {
     return best;
   }
 
+  // The scores are for the server's analytics only: if they cannot be
+  // computed, the photos are still uploaded without them.
+  Future<List<CapturedFrameScore>?> _scorePhotos(List<Uint8List> jpegs) async {
+    try {
+      return await CapturedFramesScorer.score(jpegs);
+    } catch (e) {
+      debugPrint('Liveness photo scoring failed: $e');
+      return null;
+    }
+  }
+
   Future<void> shootAndCropV2(
     List<CapturedFrame> frames,
     Size previewKeySize,
@@ -193,6 +204,10 @@ class CameraAvatarViewModel extends ChangeNotifier {
         return;
       }
 
+      // The metadata carries the scores of the photos, so they are scored
+      // before the upload.
+      final scores = await _scorePhotos(processedList);
+
       final batchFrames = <LivenessBatchFrame>[
         for (int i = 0; i < processedList.length; i++)
           LivenessBatchFrame(
@@ -200,20 +215,15 @@ class CameraAvatarViewModel extends ChangeNotifier {
             fileBytes: processedList[i],
             ext: 'jpg',
             fileName: 'selfie_$i.jpg',
+            iqaResults: scores?[i].iqaResults,
           ),
       ];
 
-      // Scoring runs alongside the upload, so it adds no wait of its own.
-      final responses = await Future.wait<Object?>([
-        _setUseCase.uploadImageV2(frames: batchFrames),
-        if (debug.showCapturedFrameScores)
-          CapturedFramesScorer.score(processedList),
-      ]);
-      final result = responses[0] as UploadImageStateV2;
+      final result = await _setUseCase.uploadImageV2(frames: batchFrames);
 
       if (debug.showCapturedFrameScores) {
         showCapturedFrameScores?.call(
-          responses[1] as List<CapturedFrameScore>,
+          scores ?? const [],
           result,
         );
         return;

@@ -167,7 +167,12 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
 
     final metadata = LivenessBatchMetadata(
       frames: frames
-          .map((f) => LivenessBatchFrameMeta(frameId: f.frameId))
+          .map(
+            (f) => LivenessBatchFrameMeta(
+              frameId: f.frameId,
+              iqaResults: f.iqaResults,
+            ),
+          )
           .toList(),
     );
 
