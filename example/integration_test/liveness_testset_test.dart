@@ -88,6 +88,7 @@ void main() {
               'blur': r.blurScore,
               'bright': r.brightRatio,
               'dark': r.darkRatio,
+              'resolution': r.resolution,
               'chin': r.isChinVisible,
               'forehead': r.isForeheadVisible,
               'faceArea': b.width * b.height / (image.width * image.height),

@@ -17,13 +17,65 @@ class LivenessBatchModelVersions {
   };
 }
 
+/// On-device quality scores of one frame and the thresholds they are judged
+/// with: proto `IQAResults` (liveness.proto). The server compares both with
+/// its own, so the thresholds must be sent too.
+class LivenessIqaResults {
+  /// Face crop area in pixels.
+  final int resolution;
+
+  /// Share (0..1) of light pixels of the face crop.
+  final double lightScore;
+
+  /// Share (0..1) of dark pixels of the face crop.
+  final double darkScore;
+
+  /// 0 = sharp, 1 = blurry.
+  final double blurProb;
+
+  final int resolutionThreshold;
+  final double lightThreshold;
+  final double darkThreshold;
+  final double blurThreshold;
+
+  const LivenessIqaResults({
+    required this.resolution,
+    required this.lightScore,
+    required this.darkScore,
+    required this.blurProb,
+    required this.resolutionThreshold,
+    required this.lightThreshold,
+    required this.darkThreshold,
+    required this.blurThreshold,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'scores': {
+      'resolution': resolution,
+      'light_score': lightScore,
+      'dark_score': darkScore,
+      'blur_prob': blurProb,
+    },
+    'thresholds': {
+      'resolution_threshold': resolutionThreshold,
+      'light_threshold': lightThreshold,
+      'dark_threshold': darkThreshold,
+      'blur_threshold': blurThreshold,
+    },
+  };
+}
+
 class LivenessBatchFrameMeta {
   final String frameId;
 
-  const LivenessBatchFrameMeta({required this.frameId});
+  /// Null when no face was found on the frame, so IQA was not performed.
+  final LivenessIqaResults? iqaResults;
+
+  const LivenessBatchFrameMeta({required this.frameId, this.iqaResults});
 
   Map<String, dynamic> toJson() => {
     'frame_id': frameId,
+    if (iqaResults != null) 'iqa_results': iqaResults!.toJson(),
     'model_versions': LivenessBatchModelVersions.toJson(),
   };
 }
@@ -43,11 +95,13 @@ class LivenessBatchFrame {
   final List<int> fileBytes;
   final String ext;
   final String fileName;
+  final LivenessIqaResults? iqaResults;
 
   const LivenessBatchFrame({
     required this.frameId,
     required this.fileBytes,
     required this.ext,
     required this.fileName,
+    this.iqaResults,
   });
 }

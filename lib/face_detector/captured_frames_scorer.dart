@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
+import 'package:dataspikemobilesdk/data/models/request/image_selfie_v2_request_body.dart';
 import 'package:dataspikemobilesdk/face_detector/face_pipeline_isolate.dart';
+import 'package:dataspikemobilesdk/face_detector/ml_processing/brightness_checker/brightness_checker.dart';
+import 'package:dataspikemobilesdk/face_detector/pipeline/facepipeline.dart';
 import 'package:dataspikemobilesdk/face_detector/models/camera_frame_input.dart';
 import 'package:dataspikemobilesdk/face_detector/models/face_analyst_result.dart';
 
@@ -21,6 +24,22 @@ class CapturedFrameScore {
     required this.result,
   });
 
+  /// What goes to the server with the photo; null without a face.
+  LivenessIqaResults? get iqaResults {
+    final r = result;
+    if (r == null) return null;
+    return LivenessIqaResults(
+      resolution: r.resolution,
+      lightScore: r.brightRatio,
+      darkScore: r.darkRatio,
+      blurProb: r.blurScore,
+      resolutionThreshold: FacePipeline.minFaceResolution,
+      lightThreshold: BrightnessChecker.highIlluminationThreshold,
+      darkThreshold: BrightnessChecker.lowIlluminationThreshold,
+      blurThreshold: FacePipeline.blurThreshold,
+    );
+  }
+
   double? get faceAreaFraction {
     final box = result?.boundingBox;
     if (box == null || width == 0 || height == 0) return null;
@@ -28,7 +47,7 @@ class CapturedFrameScore {
   }
 }
 
-/// Debug: scores the uploaded liveness photos with the on-device pipeline,
+/// Scores the uploaded liveness photos with the on-device pipeline,
 /// each one on its own — no pose smoothing, no blurry-streak rule — and the
 /// whole photo as the frame, since it already is the avatar-mask crop.
 class CapturedFramesScorer {

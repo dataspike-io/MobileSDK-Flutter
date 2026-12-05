@@ -128,6 +128,7 @@ void _isolateEntry(_IsolateInitData init) async {
         'blurScore': result.blurScore,
         'brightRatio': result.brightRatio,
         'darkRatio': result.darkRatio,
+        'resolution': result.resolution,
         'leftEar': result.leftEar,
         'rightEar': result.rightEar,
       });
@@ -258,6 +259,7 @@ class FacePipelineIsolate {
       blurScore: map['blurScore'] as double,
       brightRatio: map['brightRatio'] as double,
       darkRatio: map['darkRatio'] as double,
+      resolution: map['resolution'] as int,
       leftEar: map['leftEar'] as double,
       rightEar: map['rightEar'] as double,
     );
