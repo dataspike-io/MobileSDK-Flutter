@@ -17,6 +17,9 @@ class FaceAnalysisResult {
   final double blurScore;
   final double brightRatio;
   final double darkRatio;
+
+  /// Area of the face crop the IQA checks run on, in pixels.
+  final int resolution;
   final double leftEar;
   final double rightEar;
 
@@ -41,6 +44,7 @@ class FaceAnalysisResult {
     required this.blurScore,
     required this.brightRatio,
     required this.darkRatio,
+    required this.resolution,
     required this.leftEar,
     required this.rightEar,
     this.landmarksPx = const [],
