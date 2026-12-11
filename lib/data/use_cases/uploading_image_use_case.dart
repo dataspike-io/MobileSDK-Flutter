@@ -2,6 +2,7 @@ import 'package:dataspikemobilesdk/data/repository/dataspike_repository.dart';
 import 'package:dataspikemobilesdk/domain/models/states/upload_image_state.dart';
 import 'package:dataspikemobilesdk/data/models/request/image_document_request_body.dart';
 import 'package:dataspikemobilesdk/data/models/request/image_selfie_v2_request_body.dart';
+import 'package:dataspikemobilesdk/data/models/request/poi_batch_request_body.dart';
 import 'package:dataspikemobilesdk/domain/models/states/upload_image_state_v2.dart';
 
 class UploadImageUseCase {
@@ -33,6 +34,12 @@ class UploadImageUseCase {
     return await dataspikeRepository.uploadImageV2(
       frames: frames
     );
+  }
+
+  Future<UploadImageState> uploadPoiBatch({
+    required PoiBatchRequest request,
+  }) async {
+    return await dataspikeRepository.uploadPoiBatch(request: request);
   }
 
   Future<UploadImageState> uploadDocument({

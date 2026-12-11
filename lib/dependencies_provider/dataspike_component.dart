@@ -15,6 +15,10 @@ abstract class DataspikeComponent {
   bool get livenessOnly;
   bool get livenessDryRun;
   bool get showCapturedFrameScores;
+  bool get showDocumentMlScores;
+  bool get showDocumentFrameScores;
+  bool get documentOnly;
+  bool get documentDryRun;
 }
 
 class DataspikeComponentImpl implements DataspikeComponent {
@@ -49,4 +53,16 @@ class DataspikeComponentImpl implements DataspikeComponent {
 
   @override
   bool get showCapturedFrameScores => _module.showCapturedFrameScores;
+
+  @override
+  bool get showDocumentMlScores => _module.showDocumentMlScores;
+
+  @override
+  bool get showDocumentFrameScores => _module.showDocumentFrameScores;
+
+  @override
+  bool get documentOnly => _module.documentOnly;
+
+  @override
+  bool get documentDryRun => _module.documentDryRun;
 }

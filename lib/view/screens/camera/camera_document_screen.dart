@@ -1,4 +1,9 @@
 import 'package:camera/camera.dart';
+import 'package:dataspikemobilesdk/data/models/request/poi_batch_request_body.dart';
+import 'package:dataspikemobilesdk/dependencies_provider/dataspike_injector.dart';
+import 'package:dataspikemobilesdk/domain/models/states/upload_image_state.dart';
+import 'package:dataspikemobilesdk/view/ui/camera/captured_document_scores_sheet.dart';
+import 'package:dataspikemobilesdk/view/ui/camera/document_scores_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/view/ui/continue_circle_button.dart';
 import 'package:dataspikemobilesdk/view/ui/top_bar.dart';
@@ -26,9 +31,17 @@ class LiveCropCamera extends StatefulWidget {
   State<LiveCropCamera> createState() => _LiveCropCameraState();
 }
 
-class _LiveCropCameraState extends State<LiveCropCamera> {
+class _LiveCropCameraState extends State<LiveCropCamera>
+    with WidgetsBindingObserver {
   late final CameraDocumentViewModel viewModel;
   bool _isLoading = false;
+
+  // Bottom sheets that cover the camera: the automatic capture stays paused
+  // while one is open.
+  int _openSheets = 0;
+
+  // The camera preview; the document frame is centred in it.
+  final GlobalKey _previewKey = GlobalKey();
 
   @override
   void initState() {
@@ -41,17 +54,60 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
       showLoader: showLoader,
       hideLoader: hideLoader,
       showChooserSheet: showFileChooserSheet,
+      showCapturedScores: _showCapturedScores,
       showError: (title, msg, withInstruction) =>
           showError(title, msg, withInstruction),
       showCommonError: (type) => _showCommonError(type),
     );
+    WidgetsBinding.instance.addObserver(this);
     super.initState();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     viewModel.dispose();
     super.dispose();
+  }
+
+  // The camera stream stops in the background: pause the automatic capture
+  // and start it again when the app is back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (!_isLoading && _openSheets == 0) viewModel.resumeAutoCapture();
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      viewModel.pauseAutoCapture();
+    }
+  }
+
+  // Debug: shown instead of the regular result. After a server pass the flow
+  // continues as usual; otherwise the capture starts over.
+  void _showCapturedScores(
+    List<PoiBatchFrame> frames,
+    UploadImageState? serverResult,
+  ) {
+    if (!mounted) return;
+    _openSheets++;
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: AppColors.clear,
+      builder: (_) => CapturedDocumentScoresSheet(
+        frames: frames,
+        serverResult: serverResult,
+      ),
+    ).whenComplete(() {
+      if (_openSheets > 0) _openSheets--;
+      if (mounted) viewModel.finishScoresReview(serverResult);
+    });
+  }
+
+  void _sheetClosed() {
+    if (_openSheets > 0) _openSheets--;
+    if (_openSheets == 0 && mounted) viewModel.resumeAutoCapture();
   }
 
   void proceedNext() {
@@ -77,10 +133,33 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
     showDialog(
       context: context,
       useRootNavigator: true,
+      // no safe area: the loader is placed in screen coordinates
+      useSafeArea: false,
       barrierDismissible: false,
       barrierColor: AppColors.slateGray,
-      builder: (_) =>
-          Align(alignment: const Alignment(0, -0.15), child: const Loader()),
+      builder: (_) {
+        // centred on the document frame; before the preview is laid out (or
+        // for other documents) a little above the screen centre
+        const size = 56.0;
+        final box = _previewKey.currentContext?.findRenderObject();
+        if (box is RenderBox && box.hasSize) {
+          final center = box.localToGlobal(box.size.center(Offset.zero));
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: center.dx - size / 2,
+                top: center.dy - size / 2,
+                child: const Loader(size: size),
+              ),
+            ],
+          );
+        }
+        return Align(
+          alignment: const Alignment(0, -0.15),
+          child: const Loader(),
+        );
+      },
     );
   }
 
@@ -93,6 +172,7 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
 
   void showError(String title, String message, bool withInstruction) {
     if (!mounted) return;
+    _openSheets++;
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -106,7 +186,7 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
         message: message,
         instruction: withInstruction ? InstructionType.poi : null,
       ),
-    );
+    ).whenComplete(_sheetClosed);
   }
 
   void showFileChooserSheet() {
@@ -128,6 +208,7 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
 
   void _showCommonError(ErrorImageBottomSheetType type) {
     if (!mounted) return;
+    _openSheets++;
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -142,12 +223,11 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
           Navigator.of(context, rootNavigator: true).pop();
         },
       ),
-    );
+    ).whenComplete(_sheetClosed);
   }
 
   @override
   Widget build(BuildContext context) {
-    final previewKey = GlobalKey();
     final screenSize = MediaQuery.of(context).size;
 
     final camWidth = screenSize.width;
@@ -199,7 +279,7 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
                       TopBar(hasTimer: true),
                       Expanded(
                         child: SizedBox(
-                          key: previewKey,
+                          key: _previewKey,
                           width: camWidth,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(32),
@@ -245,16 +325,30 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
                                       ),
                                     ),
                                     Center(
-                                      child: CustomPaint(
-                                        size: Size(cropWidth, cropHeight),
-                                        painter: GreyCornersPainter(
-                                          rect: Rect.fromLTWH(
-                                            0,
-                                            0,
-                                            cropWidth,
-                                            cropHeight,
-                                          ),
+                                      child: TweenAnimationBuilder<Color?>(
+                                        tween: ColorTween(
+                                          end: viewModel.documentFound
+                                              ? AppColors.successGreen
+                                              : AppColors.palePeriwinkle,
                                         ),
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
+                                        builder: (context, color, _) =>
+                                            CustomPaint(
+                                              size: Size(cropWidth, cropHeight),
+                                              painter: GreyCornersPainter(
+                                                rect: Rect.fromLTWH(
+                                                  0,
+                                                  0,
+                                                  cropWidth,
+                                                  cropHeight,
+                                                ),
+                                                color:
+                                                    color ??
+                                                    AppColors.palePeriwinkle,
+                                              ),
+                                            ),
                                       ),
                                     ),
                                     Positioned(
@@ -296,6 +390,20 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
                                             )
                                           : const SizedBox.shrink(),
                                     ),
+
+                                    if (widget.docType ==
+                                            DocumentType.identity &&
+                                        DataspikeInjector
+                                            .component
+                                            .showDocumentMlScores)
+                                      Positioned(
+                                        top: 8,
+                                        left: 8,
+                                        right: 64,
+                                        child: DocumentScoresOverlay(
+                                          scores: viewModel.scores,
+                                        ),
+                                      ),
 
                                     if (widget.docType == DocumentType.identity)
                                       Positioned(
@@ -355,23 +463,34 @@ class _LiveCropCameraState extends State<LiveCropCamera> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 32),
-                      CircularContinueButton(
-                        onPressed: () => shootAndCrop(previewKey),
-                      ),
-                      const SizedBox(height: 2),
+                      if (viewModel.isAutoCapture)
+                        const SizedBox(height: 16)
+                      else ...[
+                        const SizedBox(height: 32),
+                        CircularContinueButton(
+                          onPressed: () => shootAndCrop(_previewKey),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
                       if (viewModel.isUploadButtonVisible)
                         SizedBox(
                           height: 60.0,
                           width: double.infinity,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: TextButton(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.royalPurple,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
                               onPressed: viewModel.pickButtonTap,
                               child: Text(
                                 'Upload document',
                                 style: TextStyle(
-                                  color: AppColors.black,
+                                  color: AppColors.white,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   fontFamily: 'Figtree',

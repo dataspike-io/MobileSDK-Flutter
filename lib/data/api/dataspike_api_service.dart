@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:dataspikemobilesdk/data/models/response/proceed_with_verification_error_response.dart';
 import 'package:http/http.dart' as http;
+import 'package:dataspikemobilesdk/domain/models/states/upload_image_state.dart';
 import 'package:dataspikemobilesdk/data/models/response/verification_response.dart';
 import 'package:dataspikemobilesdk/data/models/response/upload_image_response.dart';
 import 'package:dataspikemobilesdk/data/models/response/upload_manual_file_response.dart';
@@ -19,8 +20,13 @@ import 'package:dataspikemobilesdk/data/models/request/image_document_request_bo
 import 'package:http_parser/http_parser.dart';
 import 'package:dataspikemobilesdk/data/models/errors/common_errors.dart';
 import 'package:dataspikemobilesdk/data/models/request/image_selfie_v2_request_body.dart';
+import 'package:dataspikemobilesdk/data/models/request/poi_batch_request_body.dart';
+import 'package:dataspikemobilesdk/data/models/response/dataspike_error_response.dart';
 import 'package:dataspikemobilesdk/data/models/response/upload_image_response_v2.dart';
 import 'package:dataspikemobilesdk/data/models/response/upload_image_error_response_v2.dart';
+
+/// Client-side code for the 409 of poi-batch (wrong document side).
+const int poiBatchWrongSideErrorCode = ERROR_CODE_WRONG_DOCUMENT_SIDE;
 
 abstract class IDataspikeApiService {
   Future<VerificationResponse> getVerification(String shortId);
@@ -35,6 +41,10 @@ abstract class IDataspikeApiService {
   Future<UploadImageResponseV2> uploadImageV2(
     String shortId,
     List<LivenessBatchFrame> frames,
+  );
+  Future<UploadImageResponse> uploadPoiBatch(
+    String shortId,
+    PoiBatchRequest request,
   );
   Future<UploadImageResponse> uploadDocument(
     String shortId,
@@ -68,6 +78,8 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
   final http.Client _client = DataspikeHttpClient();
 
   static const Duration _defaultTimeout = Duration(seconds: 20);
+  // several full camera frames in one request
+  static const Duration _batchTimeout = Duration(seconds: 60);
 
   DataspikeApiServiceImpl({required this.baseUrl, required this.apiToken});
 
@@ -155,7 +167,12 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
 
     final metadata = LivenessBatchMetadata(
       frames: frames
-          .map((f) => LivenessBatchFrameMeta(frameId: f.frameId))
+          .map(
+            (f) => LivenessBatchFrameMeta(
+              frameId: f.frameId,
+              iqaResults: f.iqaResults,
+            ),
+          )
           .toList(),
     );
 
@@ -193,6 +210,77 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
           throw Exception('Failed to upload image: ${response.statusCode}');
         }
       }
+    });
+  }
+
+  /// Multi-frame POI: the best frames of one document side with the
+  /// predictions of the on-device models (`metadata`, JSON of the proto
+  /// `ValidateFileMultiFrameRequest`). Responses have the shape of the
+  /// single-file upload.
+  @override
+  Future<UploadImageResponse> uploadPoiBatch(
+    String shortId,
+    PoiBatchRequest batch,
+  ) async {
+    final url = Uri.parse(
+      '$baseUrl${DataspikeEndpoint.uploadPoiBatch.path(shortId: shortId)}',
+    );
+    final headers = DataspikeEndpoint.uploadPoiBatch.headers(apiToken);
+
+    final request = http.MultipartRequest('POST', url)
+      ..headers.addAll(headers)
+      ..fields.addAll({
+        'document_type': batch.documentType,
+        if (batch.side != null) 'side': batch.side!,
+      })
+      ..files.add(
+        http.MultipartFile.fromString(
+          'metadata',
+          json.encode(batch.metadataJson()),
+          filename: 'metadata.json',
+          contentType: MediaType('application', 'json'),
+        ),
+      );
+
+    // the part name is the frame_id of metadata.frames
+    for (final frame in batch.frames) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          frame.frameId,
+          frame.fileBytes,
+          contentType: _mimeFromExt(frame.ext),
+          filename: '${frame.frameId}.${frame.ext}',
+        ),
+      );
+    }
+
+    return _wrapNetworkErrors(() async {
+      final streamedResponse = await _client.send(request).timeout(_batchTimeout);
+      final response = await http.Response.fromStream(streamedResponse);
+      if (response.statusCode == 200) {
+        final jsonBody = json.decode(response.body) as Map<String, dynamic>;
+        return UploadImageResponse.fromJson(jsonBody);
+      }
+      UploadImageErrorResponse? errorResponse;
+      try {
+        errorResponse = UploadImageErrorResponse.fromJson(
+          json.decode(response.body) as Map<String, dynamic>,
+        );
+      } catch (_) {}
+      if (response.statusCode == 409) {
+        // the detected side does not match the expected `side`
+        throw UploadImageErrorResponse(
+          message: errorResponse?.message,
+          errors: [
+            DataspikeErrorResponse(
+              code: poiBatchWrongSideErrorCode,
+              message: errorResponse?.message,
+            ),
+          ],
+        );
+      }
+      if (errorResponse != null) throw errorResponse;
+      throw Exception('Failed to upload POI batch: ${response.statusCode}');
     });
   }
 

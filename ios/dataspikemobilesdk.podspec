@@ -15,6 +15,9 @@ A new Flutter plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*'
   s.dependency 'Flutter'
+  # OpenCV for the document pipeline; the version is pinned by opencv_core.
+  # See Classes/DataspikeOpenCvLinker.m.
+  s.dependency 'DartCvIOS'
   s.platform = :ios, '16.0'
 
   # Flutter.framework does not contain a i386 slice.

@@ -23,6 +23,10 @@ class FacePipeline {
   /// IQA score above which a frame counts as blurry (0 = sharp, 1 = blurry).
   static const double blurThreshold = 0.55;
 
+  /// Minimum face crop area in pixels (RESOLUTION_THR in
+  /// analyze_selfies.py). Reported to the server, not checked on the device.
+  static const int minFaceResolution = 10000;
+
   /// Consecutive blurry frames needed before the frame is flagged blurry.
   static const int blurryFramesToFlag = 4;
 
@@ -79,25 +83,11 @@ class FacePipeline {
   // to create on a given device, since a slower pipeline beats a
   // liveness screen that never initializes at all.
   //
-  // On iOS, additionally try the Metal GPU delegate first (full FP32
-  // precision, not the lower-precision fast path) before falling back to
-  // CPU-only, since GPU execution can meaningfully beat even a
-  // multi-threaded CPU run for these conv-heavy models.
+  // CPU only, on iOS too: with the Metal GPU delegate the detector and the
+  // landmarks diverged from the CPU and the server's reference (faces
+  // missed, blur off by up to 0.22) without being measurably faster.
   static Interpreter _createInterpreter(Uint8List bytes) {
     final threads = math.min(4, math.max(1, Platform.numberOfProcessors));
-
-    if (Platform.isIOS) {
-      try {
-        final options = InterpreterOptions()..threads = threads;
-        options.addDelegate(
-          GpuDelegate(options: GpuDelegateOptions(allowPrecisionLoss: false)),
-        );
-        return Interpreter.fromBuffer(bytes, options: options);
-      } catch (_) {
-        // Unsupported op, delegate creation failure, etc. — fall through
-        // to the CPU-only paths below.
-      }
-    }
 
     try {
       return Interpreter.fromBuffer(
@@ -344,6 +334,7 @@ class FacePipeline {
       blurScore: blurScore,
       brightRatio: brightness['brightRatio']!,
       darkRatio: brightness['darkRatio']!,
+      resolution: faceCrop.width * faceCrop.height,
       leftEar: ears.left,
       rightEar: ears.right,
       landmarksPx: lmOrig,

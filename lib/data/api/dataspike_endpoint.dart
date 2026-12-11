@@ -4,6 +4,7 @@ enum DataspikeEndpoint {
   getVerification,
   uploadImage,
   uploadImageV2,
+  uploadPoiBatch,
   uploadManualDocument,
   setCountry,
   getCountries,
@@ -20,6 +21,8 @@ extension DataspikeEndpointPath on DataspikeEndpoint {
         return 'api/v3/upload/sdk/${shortId ?? ''}';
       case DataspikeEndpoint.uploadImageV2:
         return 'api/v4/upload/sdk/${shortId ?? ''}/liveness-batch';
+      case DataspikeEndpoint.uploadPoiBatch:
+        return 'api/v4/upload/sdk/${shortId ?? ''}/poi-batch';
       case DataspikeEndpoint.uploadManualDocument:
         return 'api/v3/sdk/${shortId ?? ''}/upload';
       case DataspikeEndpoint.setCountry:
@@ -40,6 +43,7 @@ extension DataspikeEndpointPath on DataspikeEndpoint {
         return 'GET';
       case DataspikeEndpoint.uploadImage:
       case DataspikeEndpoint.uploadImageV2:
+      case DataspikeEndpoint.uploadPoiBatch:
       case DataspikeEndpoint.uploadManualDocument:
       case DataspikeEndpoint.setCountry:
       case DataspikeEndpoint.proceedWithVerification:
@@ -57,6 +61,7 @@ extension DataspikeEndpointHeaders on DataspikeEndpoint {
     };
     switch (this) {
       case DataspikeEndpoint.uploadImageV2:
+      case DataspikeEndpoint.uploadPoiBatch:
         return sdkHeaders;
       default:
         return {...sdkHeaders, 'Content-Type': 'application/json'};

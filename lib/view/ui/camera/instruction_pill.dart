@@ -30,7 +30,7 @@ class InstructionPill extends StatelessWidget {
                   package: 'dataspikemobilesdk',
                 ),
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
