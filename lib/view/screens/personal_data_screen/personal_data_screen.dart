@@ -1,3 +1,7 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
+import 'package:dataspikemobilesdk/domain/models/manual_custom_field_type.dart';
+import 'package:dataspikemobilesdk/domain/models/manual_custom_field_option_type.dart';
+import 'dart:async';
 import 'package:dataspikemobilesdk/view_models/personal_data_view_model.dart';
 import 'package:flutter/material.dart';
 import '../../ui/top_bar.dart';
@@ -30,7 +34,38 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
   @override
   void dispose() {
     viewModel.removeListener(_onVmChanged);
+    for (final timer in _validationTimers.values) {
+      timer.cancel();
+    }
     super.dispose();
+  }
+
+  // A field is reported once, after the user stops typing in it: by then the
+  // red border has been seen. Only the field key and the error type are sent.
+  final Map<int, Timer> _validationTimers = {};
+  final Set<int> _reportedFields = {};
+
+  void _scheduleValidationReport(int index) {
+    _validationTimers[index]?.cancel();
+    _validationTimers[index] = Timer(const Duration(milliseconds: 1500), () {
+      if (!mounted || _reportedFields.contains(index)) return;
+      final field = viewModel.personalDataFields[index];
+      if (field.value?.isNotEmpty != true) return;
+      final isFile = field.options.type == ManualCustomFieldOptionType.file;
+      if (isFile ? field.file == null || field.isValidData : field.isValid) {
+        return;
+      }
+      _reportedFields.add(index);
+      Analytics.instance.track(
+        AnalyticsEventName.formValidationFailed,
+        payload: {
+          'field': field.fieldType == ManualCustomFieldType.custom
+              ? 'custom_${field.order}'
+              : field.fieldType.name,
+          'type': isFile ? 'file_size' : 'format',
+        },
+      );
+    });
   }
 
   void _showCommonError(ErrorImageBottomSheetType type) {
@@ -69,11 +104,13 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
     var success = false;
 
     try {
-      await Future.sync(() => viewModel.submitProfileData());
+      await viewModel.submitProfileData();
       success = true;
       rootNav.pop();
     } on NoInternetException {
       rootNav.pop();
+      Analytics.instance.clientError('network');
+      Analytics.instance.errorShown('network', fromServer: false);
       _showCommonError(ErrorImageBottomSheetType.noInternet);
       return;
     } catch (e) {
@@ -87,6 +124,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
         after: DataspikeStep.personalData,
       );
     } else {
+      Analytics.instance.errorShown('profile_submit_failed', fromServer: true);
       await showDialog<void>(
         context: context,
         useRootNavigator: true,
@@ -182,6 +220,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                             setState(() {
                               fields[index].value = val;
                             });
+                            _scheduleValidationReport(index);
                           },
                           uploadFile: (index, file) {
                             setState(() {
@@ -194,7 +233,13 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                         text: 'Continue',
                         onPressed: viewModel.isContinueButtonDisabled
                             ? null
-                            : _onContinue,
+                            : () {
+                                Analytics.instance.track(
+                                  AnalyticsEventName
+                                      .manualFieldsContinueClicked,
+                                );
+                                _onContinue();
+                              },
                       ),
                     ],
                   ),

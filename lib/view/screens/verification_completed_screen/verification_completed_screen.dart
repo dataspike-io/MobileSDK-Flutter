@@ -1,3 +1,5 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
+import 'package:dataspikemobilesdk/analytics/track_screen.dart';
 import 'dart:async';
 import 'package:dataspikemobilesdk/view_models/verification_completed_view_model.dart';
 import 'package:flutter/material.dart';
@@ -98,6 +100,19 @@ class _VerificationCompletedScreenState
 
   @override
   Widget build(BuildContext context) {
+    // While the loader is shown the user has not finished yet.
+    if (_state == null) return _buildContent(context);
+    return TrackScreen(
+      screen: () =>
+          viewModel.isCustomScreenEnabled &&
+              viewModel.redirectWarning?.isNotEmpty == true
+          ? AnalyticsScreen.finishRedirectWarning
+          : AnalyticsScreen.finish,
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final state = _state;
 
     if (state == null) {

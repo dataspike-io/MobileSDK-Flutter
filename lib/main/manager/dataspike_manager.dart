@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/dependencies_provider/dataspike_injector.dart';
 import '../models/dataspike_verifications_status.dart';
@@ -16,6 +17,7 @@ class DataspikeManager {
     DataspikeInjector.setComponent(dependencies);
     _verificationCompletedCallback = callback;
 
+    Analytics.instance.start(verificationId: dependencies.shortId);
     DataspikeCoordinator.startFlow(context);
   }
 

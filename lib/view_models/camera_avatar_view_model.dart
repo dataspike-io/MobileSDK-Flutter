@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/data/use_cases/uploading_image_use_case.dart';
 import 'package:dataspikemobilesdk/face_detector/models/captured_frame.dart';
@@ -154,6 +155,24 @@ class CameraAvatarViewModel extends ChangeNotifier {
     }
   }
 
+  void _trackUploadResult(UploadImageStateV2 result) {
+    final analytics = Analytics.instance;
+    if (result is UploadImageSuccessV2) {
+      analytics.liveness.finish('success');
+      analytics.stepCompleted(AnalyticsStep.liveness);
+      return;
+    }
+    final code = result is UploadImageErrorV2 ? result : null;
+    analytics.liveness.finish('rejected', errorCode: code?.code.toString());
+    // Without a known error nothing is shown and the camera starts over.
+    if (code == null || _pickBackendError(code) == null) {
+      analytics.screen(AnalyticsScreen.livenessCamera);
+      return;
+    }
+    analytics.screen(AnalyticsScreen.livenessError);
+    analytics.errorShown('${code.code}', fromServer: true);
+  }
+
   Future<void> shootAndCropV2(
     List<CapturedFrame> frames,
     Size previewKeySize,
@@ -219,7 +238,9 @@ class CameraAvatarViewModel extends ChangeNotifier {
           ),
       ];
 
+      Analytics.instance.screen(AnalyticsScreen.livenessUploading);
       final result = await _setUseCase.uploadImageV2(frames: batchFrames);
+      _trackUploadResult(result);
 
       if (debug.showCapturedFrameScores) {
         showCapturedFrameScores?.call(
@@ -237,9 +258,16 @@ class CameraAvatarViewModel extends ChangeNotifier {
         showErrorV2?.call(null);
       }
     } on NoInternetException {
+      Analytics.instance.liveness.finish('network_error');
+      Analytics.instance.clientError('network');
+      Analytics.instance.errorShown('network', fromServer: false);
       notifyListeners();
       showCommonError?.call(ErrorImageBottomSheetType.noInternet);
     } catch (e) {
+      Analytics.instance.liveness.finish('error');
+      Analytics.instance.clientError('render');
+      Analytics.instance.screen(AnalyticsScreen.livenessError);
+      Analytics.instance.errorShown('processing_failed', fromServer: false);
       notifyListeners();
       showError?.call(
         'Processing error',

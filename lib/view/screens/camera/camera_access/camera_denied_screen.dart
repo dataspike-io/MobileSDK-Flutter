@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
+import 'package:dataspikemobilesdk/dependencies_provider/dataspike_injector.dart';
 import '../../../ui/top_bar.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
 import 'package:dataspikemobilesdk/view/ui/camera/additional/info_card_without_image.dart';
@@ -18,6 +20,21 @@ class _CameraDeniedScreenState extends State<CameraDeniedScreen> {
   void initState() {
     super.initState();
     _loadAppName();
+    // Access refused before this flow: the screen is shown with no request.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reportDenial());
+  }
+
+  void _reportDenial() {
+    final analytics = Analytics.instance;
+    if (!mounted || analytics.hasCameraPermissionResult) return;
+    final status = DataspikeInjector.component.permissionService.initialStatus;
+    analytics.track(
+      AnalyticsEventName.cameraPermissionResult,
+      payload: {
+        'result': 'denied',
+        if (status != null) 'status': status.name,
+      },
+    );
   }
 
   Future<void> _loadAppName() async {

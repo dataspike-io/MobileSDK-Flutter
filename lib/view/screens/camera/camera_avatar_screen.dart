@@ -1,3 +1,5 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
+import 'package:dataspikemobilesdk/analytics/track_screen.dart';
 import 'package:dataspikemobilesdk/domain/models/avatar_detection_status.dart';
 import 'package:dataspikemobilesdk/view/ui/camera/detection/face_detector_view.dart';
 import 'package:dataspikemobilesdk/dependencies_provider/dataspike_injector.dart';
@@ -52,6 +54,7 @@ class _LiveAvatarCameraState extends State<LiveAvatarCamera> {
   void proceedNext() {
     if (!mounted) return;
     _faceDetectorKey.currentState?.setSuccessStatus();
+    Analytics.instance.screen(AnalyticsScreen.livenessSuccess);
 
     Future.delayed(const Duration(seconds: 3), () {
       if (!mounted) return;
@@ -160,6 +163,15 @@ class _LiveAvatarCameraState extends State<LiveAvatarCamera> {
 
   @override
   Widget build(BuildContext context) {
+    return TrackScreen(
+      screen: () => _faceDetectorKey.currentState?.isPipelineReady == true
+          ? AnalyticsScreen.livenessCamera
+          : AnalyticsScreen.livenessLoading,
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     return PopScope(
       canPop: false,
       child: Scaffold(

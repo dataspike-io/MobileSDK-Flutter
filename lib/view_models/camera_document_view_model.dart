@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -279,7 +280,9 @@ class CameraDocumentViewModel extends ChangeNotifier {
     await Permission.photos.request();
 
     try {
+      _trackCapture('camera');
       final file = await ctrl!.takePicture();
+      _trackPhotoTaken();
       final bytes = await file.readAsBytes();
 
       final rb = previewKey.currentContext!.findRenderObject() as RenderBox;
@@ -304,6 +307,7 @@ class CameraDocumentViewModel extends ChangeNotifier {
         ),
       );
 
+      _trackUploading();
       final result = await _setUseCase.uploadImage(
         documentType: documentType.value,
         side: _isFirstSideUploaded ? side.toRaw() : null,
@@ -316,24 +320,20 @@ class CameraDocumentViewModel extends ChangeNotifier {
       notifyListeners();
 
       if (result is UploadImageSuccess) {
-        if (result.detectedTwoSideDocument && !_isFirstSideUploaded) {
-          side = result.isFront ? DocumentSide.back : DocumentSide.front;
-          _isFirstSideUploaded = true;
-          notifyListeners();
-          resumeAutoCapture(delay: _secondSideDelay);
-        } else {
-          onProceed?.call();
-        }
+        _handleUploadSuccess(result);
       } else if (result is UploadImageError) {
+        _reportUploadError(result);
         showError?.call(result.title, result.message, result.withInstruction);
       }
     } on NoInternetException {
       hideLoader?.call();
       notifyListeners();
+      _reportNetworkError();
       showCommonError?.call(ErrorImageBottomSheetType.noInternet);
     } catch (e) {
       hideLoader?.call();
       notifyListeners();
+      _reportProcessingError();
       showError?.call(
         'Processing error',
         'Failed to process the image.',
@@ -529,9 +529,12 @@ class CameraDocumentViewModel extends ChangeNotifier {
       return;
     }
 
+    _trackCapture('camera');
+    _trackPhotoTaken();
     showLoader?.call();
     notifyListeners();
     try {
+      _trackUploading();
       final result = await _setUseCase.uploadPoiBatch(
         request: PoiBatchRequest(
           documentType: documentType.value,
@@ -556,16 +559,19 @@ class CameraDocumentViewModel extends ChangeNotifier {
       if (result is UploadImageSuccess) {
         _handleUploadSuccess(result);
       } else if (result is UploadImageError) {
+        _reportUploadError(result);
         showError?.call(result.title, result.message, result.withInstruction);
       }
     } on NoInternetException {
       hideLoader?.call();
       notifyListeners();
+      _reportNetworkError();
       showCommonError?.call(ErrorImageBottomSheetType.noInternet);
     } catch (e) {
       debugPrint('POI batch capture error: $e');
       hideLoader?.call();
       notifyListeners();
+      _reportProcessingError();
       showError?.call(
         'Processing error',
         'Failed to process the image.',
@@ -574,10 +580,76 @@ class CameraDocumentViewModel extends ChangeNotifier {
     }
   }
 
+  /// The screen of the camera itself, without loaders and sheets on top.
+  AnalyticsScreen get cameraScreen {
+    if (documentType == DocumentType.address) return AnalyticsScreen.poaCamera;
+    return _isFirstSideUploaded && side == DocumentSide.back
+        ? AnalyticsScreen.poiBack
+        : AnalyticsScreen.poiCamera;
+  }
+
+  void _trackUploading() => Analytics.instance.screen(
+    documentType == DocumentType.address
+        ? AnalyticsScreen.poaUploading
+        : AnalyticsScreen.poiUploading,
+  );
+
+  void _trackCapture(String method) => Analytics.instance.track(
+    AnalyticsEventName.captureMethodSelected,
+    payload: {'method': method},
+  );
+
+  void _trackPhotoTaken() => Analytics.instance.track(
+    AnalyticsEventName.photoTaken,
+    payload: {if (documentType == DocumentType.identity) 'side': side.toRaw()},
+  );
+
+  // Proof of address has no error screen of its own.
+  void _trackErrorScreen() {
+    if (documentType == DocumentType.identity) {
+      Analytics.instance.screen(AnalyticsScreen.poiError);
+    }
+  }
+
+  void _reportUploadError(UploadImageError error) {
+    _trackErrorScreen();
+    Analytics.instance.errorShown('${error.code}', fromServer: true);
+  }
+
+  void _reportNetworkError() {
+    Analytics.instance.clientError('network');
+    Analytics.instance.errorShown('network', fromServer: false);
+  }
+
+  void _reportProcessingError() {
+    Analytics.instance.clientError('render');
+    _trackErrorScreen();
+    Analytics.instance.errorShown('processing_failed', fromServer: false);
+  }
+
+  void _trackStepCompleted(UploadImageSuccess result, bool waitsForOtherSide) {
+    if (documentType == DocumentType.address) {
+      Analytics.instance.stepCompleted(AnalyticsStep.poa);
+      return;
+    }
+    final uploaded = _isFirstSideUploaded
+        ? side.toRaw()
+        : (result.isFront ? 'front' : 'back');
+    Analytics.instance.stepCompleted(AnalyticsStep.poi, side: uploaded);
+    if (!waitsForOtherSide) {
+      Analytics.instance.stepCompleted(AnalyticsStep.poi);
+    }
+  }
+
   void _handleUploadSuccess(UploadImageSuccess result) {
+    _trackStepCompleted(
+      result,
+      result.detectedTwoSideDocument && !_isFirstSideUploaded,
+    );
     if (result.detectedTwoSideDocument && !_isFirstSideUploaded) {
       side = result.isFront ? DocumentSide.back : DocumentSide.front;
       _isFirstSideUploaded = true;
+      Analytics.instance.screen(cameraScreen);
       notifyListeners();
       resumeAutoCapture(delay: _secondSideDelay);
     } else {
@@ -612,7 +684,9 @@ class CameraDocumentViewModel extends ChangeNotifier {
     showLoader?.call();
     notifyListeners();
 
-    final XFile? picked = await picker.pickImage(source: ImageSource.gallery);
+    final XFile? picked = await Analytics.instance.duringSystemPicker(
+      () => picker.pickImage(source: ImageSource.gallery),
+    );
     if (picked == null) {
       hideLoader?.call();
       notifyListeners();
@@ -620,6 +694,7 @@ class CameraDocumentViewModel extends ChangeNotifier {
       return;
     }
 
+    _trackCapture('file');
     final Uint8List raw = await picked.readAsBytes();
 
     final Uint8List processed = await compute<GalleryProcessParams, Uint8List>(
@@ -628,6 +703,7 @@ class CameraDocumentViewModel extends ChangeNotifier {
     );
 
     try {
+      _trackUploading();
       final result = await _setUseCase.uploadImage(
         documentType: documentType.value,
         side: _isFirstSideUploaded ? side.toRaw() : null,
@@ -640,24 +716,20 @@ class CameraDocumentViewModel extends ChangeNotifier {
       notifyListeners();
 
       if (result is UploadImageSuccess) {
-        if (result.detectedTwoSideDocument && !_isFirstSideUploaded) {
-          side = result.isFront ? DocumentSide.back : DocumentSide.front;
-          _isFirstSideUploaded = true;
-          notifyListeners();
-          resumeAutoCapture(delay: _secondSideDelay);
-        } else {
-          onProceed?.call();
-        }
+        _handleUploadSuccess(result);
       } else if (result is UploadImageError) {
+        _reportUploadError(result);
         showError?.call(result.title, result.message, result.withInstruction);
       }
     } on NoInternetException {
       hideLoader?.call();
       notifyListeners();
+      _reportNetworkError();
       showCommonError?.call(ErrorImageBottomSheetType.noInternet);
     } catch (e) {
       hideLoader?.call();
       notifyListeners();
+      _reportProcessingError();
       showError?.call(
         'Processing error',
         'Failed to process the image.',
@@ -671,14 +743,17 @@ class CameraDocumentViewModel extends ChangeNotifier {
     showLoader?.call();
     notifyListeners();
 
-    final FilePickerResult? result = await FilePicker.platform.pickFiles(
+    final FilePickerResult? result = await Analytics.instance
+        .duringSystemPicker(
+          () => FilePicker.platform.pickFiles(
       allowMultiple: false,
       type: FileType.custom,
       allowedExtensions: documentType == DocumentType.address
           ? ['jpg', 'jpeg', 'png', 'heic', 'pdf']
           : ['jpg', 'jpeg', 'png', 'heic'],
       withData: true,
-    );
+          ),
+        );
 
     if (result == null || result.files.isEmpty) {
       hideLoader?.call();
@@ -687,6 +762,7 @@ class CameraDocumentViewModel extends ChangeNotifier {
       return;
     }
 
+    _trackCapture('file');
     final PlatformFile f = result.files.first;
     final String ext = (f.extension ?? '').toLowerCase();
 
@@ -705,6 +781,7 @@ class CameraDocumentViewModel extends ChangeNotifier {
     }
 
     try {
+      _trackUploading();
       final result = isImage
           ? await _setUseCase.uploadImage(
               documentType: documentType.value,
@@ -724,24 +801,20 @@ class CameraDocumentViewModel extends ChangeNotifier {
       notifyListeners();
 
       if (result is UploadImageSuccess) {
-        if (result.detectedTwoSideDocument && !_isFirstSideUploaded) {
-          side = result.isFront ? DocumentSide.back : DocumentSide.front;
-          _isFirstSideUploaded = true;
-          notifyListeners();
-          resumeAutoCapture(delay: _secondSideDelay);
-        } else {
-          onProceed?.call();
-        }
+        _handleUploadSuccess(result);
       } else if (result is UploadImageError) {
+        _reportUploadError(result);
         showError?.call(result.title, result.message, result.withInstruction);
       }
     } on NoInternetException {
       hideLoader?.call();
       notifyListeners();
+      _reportNetworkError();
       showCommonError?.call(ErrorImageBottomSheetType.noInternet);
     } catch (e) {
       hideLoader?.call();
       notifyListeners();
+      _reportProcessingError();
       showError?.call(
         'Processing error',
         'Failed to process the document.',

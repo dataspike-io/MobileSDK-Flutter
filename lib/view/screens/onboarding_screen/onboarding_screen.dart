@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/view/timer/timer_box.dart';
@@ -24,6 +25,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.initState();
     viewModel = DataspikeViewModelFactory().create<OnboardingViewModel>();
     viewModel.addListener(_onVmChanged);
+    // after the first frame, so that the intro screen is already current
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Analytics.instance.track(AnalyticsEventName.consentShown),
+    );
   }
 
   @override
@@ -35,6 +40,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _onVmChanged() => setState(() {});
 
   void _onStart() {
+    Analytics.instance.track(AnalyticsEventName.consentAccepted);
+    Analytics.instance.track(AnalyticsEventName.verificationStartClicked);
     DataspikeCoordinator.proceedNext(context);
   }
 

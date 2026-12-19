@@ -1,3 +1,5 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
+import 'package:dataspikemobilesdk/analytics/track_screen.dart';
 import 'dart:async';
 import 'package:dataspikemobilesdk/main/manager/dataspike_manager.dart';
 import 'package:dataspikemobilesdk/view/screens/camera/liveness_screen/liveness_instruction_screen.dart';
@@ -121,7 +123,12 @@ class DataspikeCoordinator {
     switch (step) {
       case DataspikeStep.onboarding:
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+          MaterialPageRoute(
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.intro,
+              child: const OnboardingScreen(),
+            ),
+          ),
           (route) => false,
         );
 
@@ -132,26 +139,42 @@ class DataspikeCoordinator {
       case DataspikeStep.personalData:
         Navigator.of(
           context,
-        ).push(MaterialPageRoute(builder: (_) => const PersonalDataScreen()));
+        ).push(
+          MaterialPageRoute(
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.manualFields,
+              child: const PersonalDataScreen(),
+            ),
+          ),
+        );
         break;
       case DataspikeStep.cameraAccess:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => const CameraAccessScreen(),
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.introCameraAccess,
+              child: const CameraAccessScreen(),
+            ),
           ),
         );
         break;
       case DataspikeStep.cameraDenied:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => const CameraDeniedScreen(),
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.introCameraDenied,
+              child: const CameraDeniedScreen(),
+            ),
           ),
         );
         break;
       case DataspikeStep.documentInstruction:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => const InstructionScreen(type: InstructionType.poi),
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.introRequirementsPoi,
+              child: const InstructionScreen(type: InstructionType.poi),
+            ),
           ),
         );
         break;
@@ -167,16 +190,20 @@ class DataspikeCoordinator {
       case DataspikeStep.selfieInstruction:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) =>
-                const LivenessInstructionScreen(),
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.livenessIntro,
+              child: const LivenessInstructionScreen(),
+            ),
           ),
         );
         break;
       case DataspikeStep.poaInstruction:
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) =>
-                const InstructionScreen(type: InstructionType.poa),
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.introRequirementsPoa,
+              child: const InstructionScreen(type: InstructionType.poa),
+            ),
           ),
         );
         break;
@@ -196,7 +223,10 @@ class DataspikeCoordinator {
         ).push(
           MaterialPageRoute(
             maintainState: false,
-            builder: (_) => const SuccessSelfieScreen()
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.livenessSuccess,
+              child: const SuccessSelfieScreen(),
+            ),
           )
         );
         break;
@@ -220,7 +250,12 @@ class DataspikeCoordinator {
       case DataspikeStep.verificationExpired:
         _cancelVerificationExpiryWatch(clearContext: true);
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const VerificationExpiredScreen()),
+          MaterialPageRoute(
+            builder: (_) => TrackScreen(
+              screen: () => AnalyticsScreen.expired,
+              child: const VerificationExpiredScreen(),
+            ),
+          ),
           (route) => false,
         );
         break;
@@ -375,6 +410,7 @@ class DataspikeCoordinator {
 
   static void finishFlow(DataspikeVerificationStatus status) {
     _cancelVerificationExpiryWatch(clearContext: true);
+    Analytics.instance.stop();
     DataspikeManager.passVerificationCompletedResult(status);
   }
 
@@ -389,10 +425,19 @@ class DataspikeCoordinator {
   }) {
     return Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => CountryPickerScreen(
-          title: title,
-          onCountrySelected: onSelected,
-        ),
+        builder: (_) {
+          final picker = CountryPickerScreen(
+            title: title,
+            onCountrySelected: onSelected,
+          );
+          // With a callback it is only a form field of the manual fields.
+          return onSelected != null
+              ? picker
+              : TrackScreen(
+                  screen: () => AnalyticsScreen.poiCountry,
+                  child: picker,
+                );
+        },
       ),
     );
   }

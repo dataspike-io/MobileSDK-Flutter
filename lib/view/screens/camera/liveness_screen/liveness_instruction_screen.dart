@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/material.dart';
 import '../../../ui/top_bar.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
@@ -15,6 +16,7 @@ class LivenessInstructionScreen extends StatefulWidget {
 
 class _LivenessInstructionScreenState extends State<LivenessInstructionScreen> {
   void _onContinue() {
+    Analytics.instance.track(AnalyticsEventName.livenessStartClicked);
     DataspikeCoordinator.proceedNext(
       context,
       after: DataspikeStep.selfieInstruction,

@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '/dependencies_provider/dataspike_injector.dart';
@@ -93,10 +94,18 @@ class OnboardingViewModel extends ChangeNotifier {
   }
 
   Future<void> openTermsUrl() async {
+    Analytics.instance.track(
+      AnalyticsEventName.consentLearnMoreClicked,
+      payload: {'link_type': 'terms'},
+    );
     _openUrl("https://dataspike.io/terms?lang=en");
   }
 
   Future<void> openPrivacyUrl() async {
+    Analytics.instance.track(
+      AnalyticsEventName.consentLearnMoreClicked,
+      payload: {'link_type': 'privacy'},
+    );
     _openUrl("https://dataspike.io/privacy?lang=en");
   }
 

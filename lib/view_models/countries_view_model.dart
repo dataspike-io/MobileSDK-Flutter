@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'dart:async';
 import 'package:dataspikemobilesdk/data/models/request/country_request_body.dart';
 import 'package:flutter/foundation.dart';
@@ -41,6 +42,10 @@ class CountryPickerViewModel extends ChangeNotifier {
   }
 
   void setCountry(CountryDomainModel country) {
+    Analytics.instance.track(
+      AnalyticsEventName.countrySelected,
+      payload: {'country': country.alphaTwo},
+    );
     setCountryUseCase.call(CountryRequestBody(country: country.alphaTwo));
     notifyListeners();
   }

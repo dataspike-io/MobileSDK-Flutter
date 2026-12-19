@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
 import 'package:dataspikemobilesdk/view/ui/continue_button.dart';
@@ -76,8 +77,12 @@ class ErrorBottomSheet extends StatelessWidget {
 
                     ContinueButton(
                       text: 'Try again',
-                      onPressed: () =>
-                          Navigator.of(context, rootNavigator: true).pop(),
+                      onPressed: () {
+                        Analytics.instance.track(
+                          AnalyticsEventName.retryClicked,
+                        );
+                        Navigator.of(context, rootNavigator: true).pop();
+                      },
                     ),
                   ],
                 ),

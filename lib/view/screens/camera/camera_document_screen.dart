@@ -1,3 +1,5 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
+import 'package:dataspikemobilesdk/analytics/track_screen.dart';
 import 'package:camera/camera.dart';
 import 'package:dataspikemobilesdk/data/models/request/poi_batch_request_body.dart';
 import 'package:dataspikemobilesdk/dependencies_provider/dataspike_injector.dart';
@@ -112,6 +114,7 @@ class _LiveCropCameraState extends State<LiveCropCamera>
 
   void proceedNext() {
     if (!mounted) return;
+    Analytics.instance.cancelRestore();
     switch (widget.docType) {
       case DocumentType.identity:
         DataspikeCoordinator.proceedNext(
@@ -168,6 +171,7 @@ class _LiveCropCameraState extends State<LiveCropCamera>
     _isLoading = false;
     final rootNav = Navigator.of(context, rootNavigator: true);
     rootNav.pop();
+    Analytics.instance.restoreScreen(viewModel.cameraScreen);
   }
 
   void showError(String title, String message, bool withInstruction) {
@@ -191,6 +195,7 @@ class _LiveCropCameraState extends State<LiveCropCamera>
 
   void showFileChooserSheet() {
     if (!mounted) return;
+    Analytics.instance.screen(AnalyticsScreen.poaChoice);
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -228,6 +233,13 @@ class _LiveCropCameraState extends State<LiveCropCamera>
 
   @override
   Widget build(BuildContext context) {
+    return TrackScreen(
+      screen: () => viewModel.cameraScreen,
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
 
     final camWidth = screenSize.width;

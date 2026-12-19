@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
 import 'package:dataspikemobilesdk/domain/models/manual_custom_representation_type.dart';
 import 'package:dataspikemobilesdk/domain/models/manual_custom_field_type.dart';
@@ -79,11 +80,13 @@ class FieldLine extends StatelessWidget {
                 builder: (_) => const Center(child: Loader()),
               );
 
-              final res = await FilePicker.platform.pickFiles(
-                type: pickerType,
-                allowMultiple: false,
-                allowedExtensions: allowed,
-                withData: true,
+              final res = await Analytics.instance.duringSystemPicker(
+                () => FilePicker.platform.pickFiles(
+                  type: pickerType,
+                  allowMultiple: false,
+                  allowedExtensions: allowed,
+                  withData: true,
+                ),
               );
 
               rootNav.pop();

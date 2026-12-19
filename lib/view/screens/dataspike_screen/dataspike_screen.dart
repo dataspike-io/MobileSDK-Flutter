@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'dart:async';
 import 'package:dataspikemobilesdk/view/ui/loader.dart';
 import 'package:flutter/material.dart';
@@ -36,6 +37,11 @@ class _DataspikeScreenState extends State<DataspikeScreen> {
       if (verificationState is VerificationSuccess) {
         widget.onSuccess(context);
       } else if (verificationState is VerificationError) {
+        Analytics.instance.screen(AnalyticsScreen.verificationError);
+        Analytics.instance.errorShown(
+          'verification_load_failed',
+          fromServer: true,
+        );
         ScaffoldMessenger.of(context)
             .showSnackBar(
               SnackBar(

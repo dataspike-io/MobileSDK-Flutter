@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -106,7 +107,12 @@ class ErrorImageBottomSheet extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(24.0, 0, 24.0, 0),
                       child: ContinueButton(
                         text: 'Refresh',
-                        onPressed: onContinue,
+                        onPressed: () {
+                          Analytics.instance.track(
+                            AnalyticsEventName.retryClicked,
+                          );
+                          onContinue?.call();
+                        },
                       ),
                     ),
                   ],

@@ -1,5 +1,6 @@
 // import 'package:dataspikemobilesdk/face_detector/pipeline/facepipeline.dart';
 import 'dart:async';
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:flutter/material.dart';
 import 'detector_view.dart';
 import 'package:dataspikemobilesdk/res/colors/app_colors.dart';
@@ -58,10 +59,29 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
     _initPipeline();
   }
 
+  bool get isPipelineReady => _facePipeline != null;
+
   Future<void> _initPipeline() async {
+    final clock = Stopwatch()..start();
     try {
-      _facePipeline = await FacePipelineIsolate.create();
+      final pipeline = await FacePipelineIsolate.create();
+      if (!mounted) {
+        // closed while loading: `dispose` had nothing to release yet
+        pipeline.dispose();
+        return;
+      }
+      _facePipeline = pipeline;
+      Analytics.instance.track(
+        AnalyticsEventName.livenessLoaded,
+        payload: {'load_ms': clock.elapsedMilliseconds},
+      );
+      Analytics.instance.screen(AnalyticsScreen.livenessCamera);
     } catch (_) {
+      Analytics.instance.track(
+        AnalyticsEventName.livenessLoaded,
+        errorCode: 'model_load_failed',
+      );
+      Analytics.instance.clientError('render');
       // Leave _facePipeline null; _processImage's guard keeps skipping
       // frames rather than crashing the screen.
     }
@@ -103,6 +123,8 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
   @override
   void dispose() {
     _canProcess = false;
+    // no-op unless the user leaves in the middle of an attempt
+    Analytics.instance.liveness.finish('abandoned');
     _hintTimer?.cancel();
     _facePipeline?.dispose();
     _mlScores.dispose();
@@ -120,7 +142,10 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
       status: _status,
       captureOnOk: _captureOnOk,
       validateCaptureFrame: _validateCapturePhoto,
-      onCaptureFailed: removeStatus,
+      onCaptureFailed: () {
+        Analytics.instance.liveness.finish('capture_timeout');
+        removeStatus();
+      },
       scoresOverlay: widget.showMlScores
           ? MlScoresOverlay(scores: _mlScores)
           : null,
@@ -143,6 +168,8 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
   // "Try again" starts the grace period again; its countdown is driven by
   // CameraView, which calls _onTimerReady once it is over.
   void _onRetry() {
+    Analytics.instance.track(AnalyticsEventName.retryClicked);
+    Analytics.instance.screen(AnalyticsScreen.livenessCamera);
     _resetErrorState();
     _customPaint = null;
     _status = AvatarDetectionStatus.initialTimer;
@@ -181,6 +208,7 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
     }
 
     _isProcessing = true;
+    Analytics.instance.liveness.start();
 
     try {
       final stopwatch = Stopwatch()..start();
@@ -227,7 +255,10 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
     try {
       await pipeline.resetState();
       final result = await pipeline.analyze(frame, avatarRect: avatarRect);
-      return result != null && FacePipeline.isGoodLivenessPhoto(result);
+      final isGood =
+          result != null && FacePipeline.isGoodLivenessPhoto(result);
+      if (!isGood) Analytics.instance.liveness.rejectedFrame();
+      return isGood;
     } catch (_) {
       return false;
     }
@@ -304,6 +335,7 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
   }
 
   void _startHint(AvatarDetectionStatus error) {
+    Analytics.instance.liveness.hint(error.errorGroup?.name ?? error.name);
     _hintStatus = error;
     _hintTimer?.cancel();
     _hintTimer = Timer(_hintDuration, _onHintExpired);
@@ -332,6 +364,9 @@ class FaceDetectorViewState extends State<FaceDetectorView> {
   }
 
   void _interrupt(AvatarDetectionStatus error) {
+    Analytics.instance.liveness.finish('interrupted', errorCode: error.name);
+    Analytics.instance.screen(AnalyticsScreen.livenessError);
+    Analytics.instance.errorShown('liveness_${error.name}', fromServer: false);
     _cancelHint();
     _isInterrupted = true;
     _status = error;

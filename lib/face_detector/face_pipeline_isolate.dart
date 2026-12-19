@@ -26,7 +26,6 @@ class _IsolateInitData {
 
 void _isolateEntry(_IsolateInitData init) async {
   final fromMain = ReceivePort();
-  init.toMain.send(fromMain.sendPort);
 
   FacePipeline? pipeline;
   try {
@@ -41,6 +40,9 @@ void _isolateEntry(_IsolateInitData init) async {
     fromMain.close();
     return;
   }
+  // The first message is the answer to `create`: the port only once the
+  // models are loaded, otherwise the error above.
+  init.toMain.send(fromMain.sendPort);
 
   await for (final msg in fromMain) {
     if (msg == 'dispose') {
@@ -177,13 +179,13 @@ class FacePipelineIsolate {
       ),
     );
 
+    // `first` also closes the port
     final first = await fromIsolate.first;
     if (first is Map && first.containsKey('initError')) {
       throw Exception('Pipeline isolate init failed: ${first['initError']}');
     }
 
     instance._toIsolate = first as SendPort;
-    fromIsolate.close();
     return instance;
   }
 

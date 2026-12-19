@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:dataspikemobilesdk/domain/models/states/upload_image_state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -36,7 +37,7 @@ class PersonalDataViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void submitProfileData() async {
+  Future<void> submitProfileData() async {
     if (isContinueButtonDisabled) return;
     final body = _buildRequestBody();
     await _uploadAllCustomFields();
@@ -45,6 +46,7 @@ class PersonalDataViewModel extends ChangeNotifier {
     if (result is! MessageStateSuccess) {
       throw Exception('Failed to submit profile data');
     }
+    Analytics.instance.stepCompleted(AnalyticsStep.manualFields);
   }
 
   ProfileFieldsRequestBody _buildRequestBody() {
