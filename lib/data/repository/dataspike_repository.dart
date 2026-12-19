@@ -32,11 +32,15 @@ abstract class IDataspikeRepository {
     required List<int> imageBytes,
     required String ext,
     required String fileName,
+    Map<String, String> extraFields = const {},
   });
   Future<UploadImageStateV2> uploadImageV2({
     required List<LivenessBatchFrame> frames,
   });
-  Future<UploadImageState> uploadPoiBatch({required PoiBatchRequest request});
+  Future<UploadImageState> uploadPoiBatch({
+    required PoiBatchRequest request,
+    Map<String, String> extraFields = const {},
+  });
   Future<UploadImageState> uploadDocument({
     required ImageDocumentRequestBody body,
   });
@@ -105,6 +109,7 @@ class DataspikeRepositoryImpl implements IDataspikeRepository {
     required List<int> imageBytes,
     required String ext,
     required String fileName,
+    Map<String, String> extraFields = const {},
   }) async {
     try {
       final response = await apiService.uploadImage(
@@ -114,6 +119,7 @@ class DataspikeRepositoryImpl implements IDataspikeRepository {
         imageBytes,
         ext,
         fileName,
+        extraFields: extraFields,
       );
       return uploadImageResponseMapper.map(response: response, error: null);
     } on UploadImageErrorResponse catch (e) {
@@ -155,9 +161,14 @@ class DataspikeRepositoryImpl implements IDataspikeRepository {
   @override
   Future<UploadImageState> uploadPoiBatch({
     required PoiBatchRequest request,
+    Map<String, String> extraFields = const {},
   }) async {
     try {
-      final response = await apiService.uploadPoiBatch(shortId, request);
+      final response = await apiService.uploadPoiBatch(
+        shortId,
+        request,
+        extraFields: extraFields,
+      );
       return uploadImageResponseMapper.map(response: response, error: null);
     } on UploadImageErrorResponse catch (e) {
       return uploadImageResponseMapper.map(response: null, error: e);

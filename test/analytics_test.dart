@@ -50,7 +50,8 @@ void main() {
     );
     expect([for (final e in transport.events) e['seq']], [1, 2, 3]);
     expect(transport.events[1]['step'], 'poi');
-    expect(transport.batches.last['verification_id'], 'abc');
+    expect(transport.batches.last, isNot(contains('verification_id')));
+    expect(transport.batches.last['widget_version'], isNotEmpty);
     expect(transport.batches.last['integration'], 'sdk');
   });
 
@@ -120,6 +121,38 @@ void main() {
       [for (final e in transport.events.skip(2)) e['screen_id']],
       ['poi_camera', 'poi_uploading'],
     );
+  });
+
+  test('no more than 50 events go in one request', () async {
+    for (var i = 0; i < 120; i++) {
+      analytics.track(AnalyticsEventName.retryClicked);
+    }
+    await analytics.flush();
+
+    // the first 20 went out by themselves while the rest was still coming
+    final sizes = [
+      for (final b in transport.batches) (b['events'] as List).length,
+    ];
+    expect(sizes, everyElement(lessThanOrEqualTo(50)));
+    expect(sizes.reduce((a, b) => a + b), 120);
+    final ids = {
+      for (final b in transport.batches)
+        for (final e in b['events'] as List) (e as Map)['event_id'],
+    };
+    expect(ids, hasLength(120));
+  });
+
+  test('uploads tell how and where the file was taken', () {
+    expect(analytics.uploadFields, isEmpty);
+    analytics.screen(AnalyticsScreen.poiUploading);
+    analytics.track(
+      AnalyticsEventName.captureMethodSelected,
+      payload: {'method': 'file'},
+    );
+    expect(analytics.uploadFields, {
+      'capture_method': 'file',
+      'screen_id': 'poi_uploading',
+    });
   });
 
   test('a completed step is a repeat the second time', () async {
@@ -215,10 +248,7 @@ void main() {
         TrackScreen(screen: () => screen, child: const SizedBox());
 
     await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navigator,
-        home: page(AnalyticsScreen.intro),
-      ),
+      MaterialApp(navigatorKey: navigator, home: page(AnalyticsScreen.intro)),
     );
     navigator.currentState!.push(
       MaterialPageRoute<void>(

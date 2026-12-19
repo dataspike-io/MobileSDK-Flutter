@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics_transport.dart';
 import 'package:dataspikemobilesdk/domain/managers/permission_service.dart';
 import 'package:dataspikemobilesdk/main/models/dataspike_dependencies.dart';
 import 'dataspike_module.dart';
@@ -11,6 +12,7 @@ abstract class DataspikeComponent {
   VerificationManager get verificationManager;
   PersonalDataManager get personalDataManager;
   PermissionService get permissionService;
+  AnalyticsTransport get analyticsTransport;
   bool get showMlScores;
   bool get livenessOnly;
   bool get livenessDryRun;
@@ -41,6 +43,9 @@ class DataspikeComponentImpl implements DataspikeComponent {
 
   @override
   PermissionService get permissionService => _module.permissionService;
+
+  @override
+  AnalyticsTransport get analyticsTransport => _module.analyticsTransport;
 
   @override
   bool get showMlScores => _module.showMlScores;

@@ -1,3 +1,5 @@
+import 'package:dataspikemobilesdk/analytics/analytics_transport.dart';
+import 'package:dataspikemobilesdk/data/api/dataspike_http_client.dart';
 import 'package:dataspikemobilesdk/main/models/dataspike_dependencies.dart';
 import 'package:dataspikemobilesdk/data/api/dataspike_api_service.dart';
 import 'package:dataspikemobilesdk/data/repository/dataspike_repository.dart';
@@ -17,6 +19,7 @@ abstract class DataspikeModule {
   VerificationManager get verificationManager;
   PersonalDataManager get personalDataManager;
   PermissionService get permissionService;
+  AnalyticsTransport get analyticsTransport;
   String get shortId;
   bool get showMlScores;
   bool get livenessOnly;
@@ -34,6 +37,7 @@ class DataspikeModuleImpl implements DataspikeModule {
   late final VerificationManager _verificationManager;
   late final PersonalDataManager _personalDataManager;
   late final PermissionService _permissionService;
+  late final AnalyticsTransport _analyticsTransport;
 
   DataspikeModuleImpl(this.dependencies) {
     final baseUrl = dependencies.isDebug
@@ -53,6 +57,12 @@ class DataspikeModuleImpl implements DataspikeModule {
       emptyResponseMapper: EmptyResponseMapper(),
       proceedWithVerificationResponseMapper: ProceedWithVerificationResponseMapper(),
       messageResponseMapper: MessageResponseMapper(),
+    );
+    _analyticsTransport = HttpAnalyticsTransport(
+      baseUrl: baseUrl,
+      apiToken: dependencies.dsApiToken,
+      shortId: dependencies.shortId,
+      client: DataspikeHttpClient(),
     );
     _verificationManager = VerificationManager();
     _personalDataManager = PersonalDataManager();
@@ -98,4 +108,7 @@ class DataspikeModuleImpl implements DataspikeModule {
 
   @override
   PermissionService get permissionService => _permissionService;
+
+  @override
+  AnalyticsTransport get analyticsTransport => _analyticsTransport;
 }

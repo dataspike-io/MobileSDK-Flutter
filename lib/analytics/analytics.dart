@@ -18,7 +18,9 @@ class Analytics with WidgetsBindingObserver {
 
   static final Analytics instance = Analytics._();
 
+  // the backend drops what is over 50 events of a batch
   static const _batchSize = 20;
+  static const maxEventsPerRequest = 50;
   static const _maxQueued = 500;
   static const _flushInterval = Duration(seconds: 10);
   // Coming back to a screen is reported with a delay, so that a screen left
@@ -49,9 +51,19 @@ class Analytics with WidgetsBindingObserver {
   bool _hasCameraResult = false;
 
   bool get isActive => _verificationId != null;
+
+  /// Id of the running flow, null outside of one.
+  String? get sessionId => isActive ? _sessionId : null;
+
+  String? _captureMethod;
+
+  /// Extra fields of an upload request: where and how the file was taken.
+  Map<String, String> get uploadFields => {
+    if (_captureMethod != null) 'capture_method': _captureMethod!,
+    if (currentScreen != null) 'screen_id': currentScreen!.wire,
+  };
   bool get hasCameraPermissionResult => _hasCameraResult;
-  AnalyticsScreen? get currentScreen =>
-      _history.isEmpty ? null : _history.last;
+  AnalyticsScreen? get currentScreen => _history.isEmpty ? null : _history.last;
 
   void start({required String verificationId, AnalyticsTransport? transport}) {
     if (isActive) stop();
@@ -67,6 +79,7 @@ class Analytics with WidgetsBindingObserver {
     _restoring = null;
     _systemPickers = 0;
     _hasCameraResult = false;
+    _captureMethod = null;
     _mountedScreens = 0;
     _screensWereMounted = false;
     _history.clear();
@@ -94,6 +107,9 @@ class Analytics with WidgetsBindingObserver {
     if (!isActive) return;
     if (name == AnalyticsEventName.cameraPermissionResult) {
       _hasCameraResult = true;
+    }
+    if (name == AnalyticsEventName.captureMethodSelected) {
+      _captureMethod = payload['method'] as String?;
     }
     final screen = on ?? _restoring ?? currentScreen;
     _queue.add(
@@ -199,10 +215,8 @@ class Analytics with WidgetsBindingObserver {
   );
 
   /// [category] is `network`, `timeout` or `render`.
-  void clientError(String category) => track(
-    AnalyticsEventName.clientError,
-    payload: {'category': category},
-  );
+  void clientError(String category) =>
+      track(AnalyticsEventName.clientError, payload: {'category': category});
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -243,22 +257,32 @@ class Analytics with WidgetsBindingObserver {
       await _sending;
     }
     if (_queue.isEmpty || _queuedFor != verificationId) return;
-    final sending = _send(verificationId, sessionId);
-    _sending = sending;
-    await sending;
+    var sent = true;
+    while (sent && _queue.isNotEmpty && _queuedFor == verificationId) {
+      final sending = _send(verificationId, sessionId);
+      _sending = sending;
+      sent = await sending;
+    }
   }
 
-  Future<void> _send(String verificationId, String sessionId) async {
-    final events = List.of(_queue);
+  Future<bool> _send(String verificationId, String sessionId) async {
+    final events = _queue.take(maxEventsPerRequest).toList();
+    var sent = false;
     try {
       final device = await PoiBatchDeviceMetadata.current();
-      final sent = await _transport.send({
-        'verification_id': verificationId,
+      // the verification is told by the path, not by the body
+      sent = await _transport.send({
         'session_id': sessionId,
-        'flutter_build_version': dataspikeSdkVersion,
+        'widget_version': dataspikeSdkVersion,
         'integration': 'sdk',
         'lang': 'en',
-        'device': device.toJson(),
+        'device': {
+          'platform': device.platform.toLowerCase(),
+          'type': 'mobile',
+          'os': '${device.platform} ${device.osVersion}',
+          'model': device.deviceModel,
+          'in_app': false,
+        },
         'events': [for (final e in events) e.toJson()],
       });
       if (sent) _queue.removeWhere(events.contains);
@@ -267,8 +291,9 @@ class Analytics with WidgetsBindingObserver {
     } finally {
       _sending = null;
       // a failed batch is retried even if nothing else happens
-      if (isActive && _queue.isNotEmpty) _scheduleFlush();
+      if (isActive && _queue.isNotEmpty && !sent) _scheduleFlush();
     }
+    return sent;
   }
 
   /// Random (version 4) UUID.

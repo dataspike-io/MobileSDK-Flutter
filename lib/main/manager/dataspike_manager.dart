@@ -17,7 +17,10 @@ class DataspikeManager {
     DataspikeInjector.setComponent(dependencies);
     _verificationCompletedCallback = callback;
 
-    Analytics.instance.start(verificationId: dependencies.shortId);
+    Analytics.instance.start(
+      verificationId: dependencies.shortId,
+      transport: DataspikeInjector.component.analyticsTransport,
+    );
     DataspikeCoordinator.startFlow(context);
   }
 

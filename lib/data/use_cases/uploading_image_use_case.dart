@@ -10,9 +10,7 @@ import 'package:dataspikemobilesdk/domain/models/states/upload_image_state_v2.da
 class UploadImageUseCase {
   final IDataspikeRepository dataspikeRepository;
 
-  UploadImageUseCase({
-    required this.dataspikeRepository,
-  });
+  UploadImageUseCase({required this.dataspikeRepository});
 
   Future<UploadImageState> uploadImage({
     required String documentType,
@@ -32,6 +30,7 @@ class UploadImageUseCase {
         imageBytes: imageBytes,
         ext: ext,
         fileName: fileName,
+        extraFields: Analytics.instance.uploadFields,
       ),
     );
   }
@@ -55,7 +54,10 @@ class UploadImageUseCase {
       format: 'jpg',
       side: request.side,
       errorCode: _errorCode,
-      send: () => dataspikeRepository.uploadPoiBatch(request: request),
+      send: () => dataspikeRepository.uploadPoiBatch(
+        request: request,
+        extraFields: Analytics.instance.uploadFields,
+      ),
     );
   }
 

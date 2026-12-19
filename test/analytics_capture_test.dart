@@ -43,11 +43,15 @@ class _Transport implements AnalyticsTransport {
 class _Repository implements IDataspikeRepository {
   final uploads = <UploadImageState>[];
   UploadImageStateV2? selfie;
+  final uploadFields = <Map<String, String>>[];
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
     switch (invocation.memberName) {
       case #uploadImage:
+        uploadFields.add(
+          invocation.namedArguments[#extraFields] as Map<String, String>,
+        );
         return Future<UploadImageState>.value(uploads.removeAt(0));
       case #uploadImageV2:
         return Future<UploadImageStateV2>.value(selfie);
@@ -127,6 +131,10 @@ void main() {
     await analytics.flush();
 
     expect(proceeded, 1);
+    expect(repository.uploadFields, [
+      {'capture_method': 'file', 'screen_id': 'poi_uploading'},
+      {'capture_method': 'file', 'screen_id': 'poi_uploading'},
+    ]);
     expect(transport.log, [
       'screen_viewed poi_camera',
       'capture_method_selected poi_camera',

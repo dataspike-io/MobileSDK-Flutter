@@ -36,16 +36,18 @@ abstract class IDataspikeApiService {
     String? side,
     List<int> fileBytes,
     String ext,
-    String fileName,
-  );
+    String fileName, {
+    Map<String, String> extraFields = const {},
+  });
   Future<UploadImageResponseV2> uploadImageV2(
     String shortId,
     List<LivenessBatchFrame> frames,
   );
   Future<UploadImageResponse> uploadPoiBatch(
     String shortId,
-    PoiBatchRequest request,
-  );
+    PoiBatchRequest request, {
+    Map<String, String> extraFields = const {},
+  });
   Future<UploadImageResponse> uploadDocument(
     String shortId,
     ImageDocumentRequestBody body,
@@ -110,8 +112,9 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
     String? side,
     List<int> fileBytes,
     String ext,
-    String fileName,
-  ) async {
+    String fileName, {
+    Map<String, String> extraFields = const {},
+  }) async {
     final url = Uri.parse(
       '$baseUrl${DataspikeEndpoint.uploadImage.path(shortId: shortId)}',
     );
@@ -122,6 +125,7 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
       ..fields.addAll({
         'document_type': documentType,
         if (side != null) 'side': side,
+        ...extraFields,
       });
 
     if (fileBytes.isNotEmpty) {
@@ -220,8 +224,9 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
   @override
   Future<UploadImageResponse> uploadPoiBatch(
     String shortId,
-    PoiBatchRequest batch,
-  ) async {
+    PoiBatchRequest batch, {
+    Map<String, String> extraFields = const {},
+  }) async {
     final url = Uri.parse(
       '$baseUrl${DataspikeEndpoint.uploadPoiBatch.path(shortId: shortId)}',
     );
@@ -232,6 +237,7 @@ class DataspikeApiServiceImpl implements IDataspikeApiService {
       ..fields.addAll({
         'document_type': batch.documentType,
         if (batch.side != null) 'side': batch.side!,
+        ...extraFields,
       })
       ..files.add(
         http.MultipartFile.fromString(

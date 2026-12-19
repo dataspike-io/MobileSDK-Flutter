@@ -1,3 +1,4 @@
+import 'package:dataspikemobilesdk/analytics/analytics.dart';
 import 'package:dataspikemobilesdk/data/api/dataspike_sdk_info.dart';
 
 enum DataspikeEndpoint {
@@ -10,6 +11,7 @@ enum DataspikeEndpoint {
   getCountries,
   proceedWithVerification,
   setProfileFields,
+  sendEvents,
 }
 
 extension DataspikeEndpointPath on DataspikeEndpoint {
@@ -33,6 +35,8 @@ extension DataspikeEndpointPath on DataspikeEndpoint {
         return 'api/v3/sdk/${shortId ?? ''}/proceed';
       case DataspikeEndpoint.setProfileFields:
         return 'api/v3/sdk/${shortId ?? ''}/fields';
+      case DataspikeEndpoint.sendEvents:
+        return 'api/v3/sdk/${shortId ?? ''}/events';
     }
   }
 
@@ -48,6 +52,7 @@ extension DataspikeEndpointPath on DataspikeEndpoint {
       case DataspikeEndpoint.setCountry:
       case DataspikeEndpoint.proceedWithVerification:
       case DataspikeEndpoint.setProfileFields:
+      case DataspikeEndpoint.sendEvents:
         return 'POST';
     }
   }
@@ -55,9 +60,12 @@ extension DataspikeEndpointPath on DataspikeEndpoint {
 
 extension DataspikeEndpointHeaders on DataspikeEndpoint {
   Map<String, String> headers(String apiToken) {
+    final sessionId = Analytics.instance.sessionId;
     final sdkHeaders = {
       'ds-api-token': apiToken,
       dataspikeBuildVersionHeader: dataspikeSdkVersion,
+      // lets the backend tie uploads to the events of the same session
+      if (sessionId != null) dataspikeSessionHeader: sessionId,
     };
     switch (this) {
       case DataspikeEndpoint.uploadImageV2:
